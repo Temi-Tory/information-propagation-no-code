@@ -1,0 +1,23 @@
+[Unit]
+Description=InfoProp analysis server (Julia, behind Caddy)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=infoprop
+Group=infoprop
+WorkingDirectory=/opt/infoprop/app/server
+Environment=INFOPROP_PUBLIC=1
+Environment=INFOPROP_HOST=127.0.0.1
+Environment=INFOPROP_CORS_ORIGIN=https://information-propagation-framework.dev
+ExecStart=/opt/infoprop/.juliaup/bin/julia --project=. --threads=auto start_server.jl
+Restart=always
+RestartSec=5
+# An intractable upload (e.g. ISCAS c1908 needs ~9 GB just to identify diamonds) gets
+# this process OOM-killed and restarted instead of taking the whole VM down.
+# Preloaded sessions live on disk and survive the restart.
+MemoryMax=6G
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

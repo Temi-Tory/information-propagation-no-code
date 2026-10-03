@@ -1,0 +1,47 @@
+# Caddy config for the hosted workbench. Installed to /etc/caddy/Caddyfile by setup.sh.
+# Caddy obtains and renews the HTTPS certificate itself; DNS records must be "DNS only"
+# (not Cloudflare-proxied), and ports 80 + 443 open.
+
+(app) {
+	encode zstd gzip
+
+	# API: strip /api and forward to the Julia server on loopback.
+	handle_path /api/* {
+		request_body {
+			max_size 20MB
+		}
+		reverse_proxy 127.0.0.1:8080 {
+			# exact analyses on larger networks can take minutes
+			transport http {
+				read_timeout 15m
+				write_timeout 15m
+			}
+		}
+	}
+
+	# UI: built Angular app; unknown paths fall back to index.html (client-side routes).
+	handle {
+		root * /opt/infoprop/app/frontend/dist/apps/info-prop-ui/browser
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+information-propagation-framework.dev {
+	import app
+}
+
+www.information-propagation-framework.dev {
+	redir https://information-propagation-framework.dev{uri} permanent
+}
+
+# Emergency fallback if DNS fails: plain http on the raw IP (no certificate possible).
+http://157.180.119.210 {
+	import app
+}

@@ -1,0 +1,7 @@
+[Unit]
+Description=Remove visitor uploads older than 24 h (keeps protected examples)
+
+[Service]
+Type=oneshot
+User=infoprop
+ExecStart=/usr/bin/python3 /opt/infoprop/app/deploy/cleanup.py /opt/infoprop/app/server/temp_uploads --hours 24
