@@ -15,8 +15,12 @@ Restart=always
 RestartSec=5
 # An intractable upload (e.g. ISCAS c1908 needs ~9 GB just to identify diamonds) gets
 # this process OOM-killed and restarted instead of taking the whole VM down.
-# Preloaded sessions live on disk and survive the restart.
-MemoryMax=6G
+# Preloaded sessions live on disk and survive the restart. Sized for a 16 GB VM (CPX42): the
+# dense drone designs need more than 6 GB at peak for exact interval reliability.
+MemoryMax=13G
+# no swap for this unit: otherwise it spills past MemoryMax into swap and thrashes,
+# freezing every request instead of being killed and restarted within seconds
+MemorySwapMax=0
 TimeoutStartSec=300
 
 [Install]
