@@ -25,7 +25,9 @@ INPUT_FILE = re.compile(
     re.IGNORECASE,
 )
 # folders inside a network dir that hold outputs or write-ups, not inputs
-SKIP_DIRS = {"_analysis-results", "responses", "thesis_writing_pack", "superseded-bfs-conversion"}
+SKIP_DIRS = {"_analysis-results", "responses", "thesis_writing_pack", "superseded-bfs-conversion",
+             # staged as its own example (below), so net3 keeps a single edge list
+             "net3-supply"}
 
 GROUPS = {
     "case": ("Thesis case studies", 1),
@@ -36,6 +38,7 @@ GROUPS = {
 # (group, source dir relative to thesis-data or None if derived, network name, note)
 NETWORKS = [
     ("case", "case-studies/net3", "net3", "EPANET Net3 water network, integrated case study (Ch. 10)"),
+    ("case", "case-studies/net3/net3-supply", "net3-supply", "EPANET Net3 with the demand super-sink, for the capacity analysis (Ch. 10)"),
     ("case", "case-studies/psplib-j301_1", "psplib-j301_1", "PSPLIB j30 project-scheduling benchmark (Ch. 7)"),
     ("case", None, "rts24-netinjection", "IEEE RTS-24, net-injection model (Ch. 6)"),
     ("case", None, "rts24-structural", "IEEE RTS-24, structural-subset model (Ch. 6, for contrast)"),
@@ -55,16 +58,41 @@ NETWORKS = [
         "asia-bnlearn", "cancer-bnlearn", "earthquake-bnlearn", "survey-bnlearn", "sachs-bnlearn",
         "child-bnlearn", "insurance-bnlearn", "alarm-bnlearn", "mildew-bnlearn", "hailfinder-bnlearn",
         "barley-bnlearn", "win95pts-bnlearn", "hepar2-bnlearn", "pathfinder-bnlearn", "munin-sub1",
-        "pigs-bnlearn", "diabetes-bnlearn", "link-bnlearn", "munin-dag", "water", "water-highvdemo",
-        # andes-bnlearn: excluded, does not complete (validation/probability/MASTER_FINDINGS.md)
+        "pigs-bnlearn", "link-bnlearn", "munin-dag", "water", "water-highvdemo",
+        # andes-bnlearn, diabetes-bnlearn: excluded, exact reliability does not complete (memory);
+        # see validation/probability/MASTER_FINDINGS.md. diabetes was OOM-killed on the 16 GB host.
     ]
 ]
 
 
-def copy_inputs(src: Path, dst: Path) -> None:
+# Input files left out of the hosted examples because the analysis they feed cannot run as
+# offered there (preload run of 2026-10-03). The network's other inputs stay. Keys are network
+# folder names; values are (path relative to the network folder, reason).
+EXCLUDE_FILES = {
+    "munin-dag": [
+        ("capacity/munin-dag-capacities.json",
+         "flow with the UI default kFailure=2 needs C(209,2)=21,736 failure combinations, over the 10,000 limit"),
+    ],
+    "munin-sub1": [
+        ("capacity/munin-sub1-capacities.json",
+         "data error: node_capacities lists node 187, which is not in the 186-node graph"),
+    ],
+    "water": [
+        ("Interval Conservative/water-capacities.json", "interval capacities; the flow toolkit is Float64 only"),
+        ("Interval Optimistic/water-capacities.json", "interval capacities; the flow toolkit is Float64 only"),
+    ],
+    "water-highvdemo": [
+        ("06 Interval Stress/water-highvdemo-capacities.json", "interval capacities; the flow toolkit is Float64 only"),
+    ],
+}
+
+
+def copy_inputs(src: Path, dst: Path, exclude: frozenset = frozenset()) -> None:
     for f in sorted(src.rglob("*")):
         rel = f.relative_to(src)
         if not f.is_file() or any(p in SKIP_DIRS for p in rel.parts[:-1]):
+            continue
+        if rel.as_posix() in exclude:
             continue
         if INPUT_FILE.search(f.name):
             (dst / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -155,7 +183,10 @@ def main() -> None:
     for group, rel, name, note in NETWORKS:
         net = out / name
         if rel is not None:
-            copy_inputs(td / rel, net)
+            excluded = EXCLUDE_FILES.get(name, [])
+            copy_inputs(td / rel, net, frozenset(p for p, _ in excluded))
+            for p, why in excluded:
+                print(f"  {name}: left out {p} ({why})")
         n_nodes, n_edges, kinds = summarise(net)
         group_name, group_order = GROUPS[group]
         manifest.append({

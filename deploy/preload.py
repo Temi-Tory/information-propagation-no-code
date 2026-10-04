@@ -99,12 +99,26 @@ def scenarios(net_dir: Path):
     return out
 
 
-def run_analyses(api, net_dir: Path, network_path, timeout, writer):
+def is_pbox(net_dir: Path, rel_path: str) -> bool:
+    """True if a prior file is p-box valued: by its own data_type ("pbox",
+    "ProbabilityBoundsAnalysis.pbox"), whatever its folder is called."""
+    try:
+        dtype = str(json.loads((net_dir / rel_path).read_text(encoding="utf-8")).get("data_type", ""))
+    except (OSError, ValueError):
+        dtype = ""
+    return "pbox" in dtype.lower().replace("-", "")
+
+
+def run_analyses(api, net_dir: Path, network_path, timeout, writer, skip_pbox=False):
     edges = next(net_dir.glob("*.[Ee][Dd][Gg][Ee][Ss]")).name
     base = {"networkPath": network_path, "edgesFilePath": edges}
     jobs = [("", "structure", "/network-structure", dict(base))]
     for scen, files in scenarios(net_dir).items():
         if "nodepriors" in files and "linkprobs" in files:
+            if skip_pbox and is_pbox(net_dir, files["nodepriors"]):
+                writer.writerow([net_dir.name, scen or "(root)", "reliability", "skipped: p-box", 0])
+                print(f"  {'reliability':11} {scen or '(root)':32}      -    skipped (p-box)", flush=True)
+                continue
             jobs.append((scen, "reliability", "/probability-propagation", {
                 **base, "nodepriorsPath": files["nodepriors"], "linkprobsPath": files["linkprobs"],
                 "includeExactInference": True, "includeDiamondAnalysis": True}))
@@ -141,6 +155,8 @@ def main():
     ap.add_argument("--no-upload", action="store_true")
     ap.add_argument("--no-analyses", action="store_true")
     ap.add_argument("--timeout", type=int, default=600)
+    ap.add_argument("--skip-pbox", action="store_true",
+                    help="don't run p-box reliability scenarios (minutes each); they're cached when first run on the site")
     ap.add_argument("--csv", type=Path, default=Path("preload_timings.csv"))
     a = ap.parse_args()
 
@@ -171,7 +187,7 @@ def main():
                 if a.uploads_dir:
                     mark(a.uploads_dir, sid, entry)
             if not a.no_analyses:
-                run_analyses(a.api, net_dir, network_path, a.timeout, writer)
+                run_analyses(a.api, net_dir, network_path, a.timeout, writer, skip_pbox=a.skip_pbox)
                 fh.flush()
     print(f"timings: {a.csv}")
 
